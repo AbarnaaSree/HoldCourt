@@ -90,7 +90,8 @@ def _install_sqlite_append_only_triggers(engine: Engine) -> None:
 
 def init_db(engine: Engine) -> None:
     """Create database tables and append-only database triggers where supported."""
-    import app.ledger.models  # noqa: F401 - register ORM models on Base.metadata
+    import app.ledger.models  # noqa: F401 - register M2 ledger ORM models
+    import app.simulator.models  # noqa: F401 - register M3 simulator ORM models
 
     Base.metadata.create_all(bind=engine)
     if engine.dialect.name == "sqlite":

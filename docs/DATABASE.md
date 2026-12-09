@@ -148,3 +148,16 @@ Relational join table enforcing that every ledger event references persisted evi
 ### Milestone 2 Scope Limitations
 - **Post-payout refunds unsupported:** Refunds are supported only against held unreleased funds (`total_released < creator_share` and `refund_amount <= held_balance`). Complete post-payout refund reconciliation and creator clawbacks are deferred to a later milestone.
 - Milestone 2 provides structural `LedgerEvidence` and `ApprovalRecord` persistence without external artifact storage, FastAPI HTTP routes, AI agent orchestration, or real payment processor integration (planned for later milestones).
+
+---
+
+## 7. Milestone 3 Simulator Relationships
+
+The M3 synthetic transaction simulator (`backend/app/simulator/models.py`) shares `Base.metadata` with the M2 ledger while keeping M2 tables strictly authoritative and append-only:
+
+- `sim_products` enforces `UNIQUE (product_id, creator_id)` (`uq_sim_products_product_creator`), `UNIQUE (product_id, creator_id, price_minor_units, currency)` (`uq_sim_products_owner_price_currency`), `UNIQUE (run_id, product_id, creator_id, price_minor_units, currency)` (`uq_sim_products_run_owner_price_currency`), and `FOREIGN KEY (run_id, creator_id) REFERENCES sim_creators(run_id, creator_id)` (`fk_sim_products_run_creator`).
+- `sim_transactions` enforces composite FKs against `sim_products`, `sim_buyers`, `sim_creators`, and `sim_scenarios` including `run_id`, ensuring same-run isolation, product ownership, gross amount matching product price, and currency consistency at the database level.
+- `sim_delivery_events` and `sim_refund_records` enforce composite `run_id`-scoped FKs (`fk_sim_delivery_run_transaction`, `fk_sim_refund_run_transaction`, `fk_sim_refund_run_scenario`) preventing cross-run references.
+- `sim_transactions.ledger_sale_id` (nullable `UNIQUE` FK -> `ledger_sales.sale_id`) and `sim_transactions.ledger_event_id` (nullable FK -> `ledger_events.event_id`) link successful simulated purchases to M2 ledger records created via `LedgerService.record_sale()`. Failed attempts (`FAILED_ATTEMPT`) carry `NULL` ledger references.
+- `sim_refund_records.ledger_event_id` (nullable FK -> `ledger_events.event_id`) links only refunds actually accepted by `LedgerService.refund_funds()`; gated or rejected requests remain `PENDING_APPROVAL` or `REJECTED` with `NULL` `ledger_event_id`.
+- Simulator tables are excluded from `_APPEND_ONLY_TABLES` triggers so `SimulatorService` can transition `SimTransaction` from `PENDING_LEDGER` to `RECORDED` and `SimRun` from `RUNNING` to `COMPLETED`/`FAILED`. All M2 ledger tables remain strictly append-only. See [SIMULATOR.md](SIMULATOR.md) for full details.
