@@ -39,3 +39,25 @@ This file defines the non-negotiable engineering, financial-safety, and governan
 
 12. **Every milestone must have automated tests before completion.**
     Each milestone must include runnable automated `pytest` verification covering the functionality delivered in that milestone.
+
+## Financial Invariants
+
+Every ledger and settlement operation in Hold Court must satisfy these eight verifiable invariants:
+
+1. **Platform fee + creator share equals the sale amount exactly.**
+   The 90/10 revenue split uses deterministic integer minor-unit arithmetic with no remainder loss or creation.
+2. **No release before the hold expires unless a recorded policy exception permits it.**
+   The seven-day UTC protected hold must be enforced deterministically; early release is permitted only when a recorded, authorized, and evidenced policy exception exists.
+3. **An idempotency key cannot produce duplicate events.**
+   Idempotency is enforced by a database uniqueness constraint on `idempotency_key`, safely handling sequential and concurrent duplicate requests.
+4. **Total released funds cannot exceed the sale amount.**
+   Cumulative released funds are bounded by the creator share and never exceed the original sale amount.
+5. **High-value actions require a recorded approval.**
+   Actions meeting or exceeding the configured high-value threshold, early-release policy exceptions, and post-escalation settlements require a persisted approval record.
+6. **Every decision and action references valid evidence.**
+   Every ledger event must link to persisted, verifiable evidence records.
+7. **Refunded and released amounts reconcile correctly.**
+   For every sale, `total_released + total_refunded + held_balance == gross_amount`, with non-negative balances and no over-release or over-refund.
+8. **Failed operations must not leave partially committed financial state.**
+   Every ledger mutation runs within an atomic database transaction that rolls back completely on validation, policy, or persistence failure.
+

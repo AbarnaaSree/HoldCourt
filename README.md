@@ -89,9 +89,10 @@ Simulated Transaction Event
 
 ## Development Roadmap
 
-- **Milestone 1 — Project Foundation (Current):** Repository structure, governance rules (`AGENTS.md`), documentation, environment configuration templates, backend package skeleton, and foundation sanity tests.
-- **Milestone 2+ (Planned):** Database & SQLAlchemy models, Pydantic schemas, deterministic policy engine, append-only simulated ledger, synthetic transaction simulator, multi-agent OpenRouter orchestration, FastAPI endpoints, and React/TypeScript/Vite frontend.
+- **Milestone 1 — Project Foundation (Completed):** Repository structure, governance rules (`AGENTS.md`), documentation, environment configuration templates, backend package skeleton, and foundation sanity tests.
+- **Milestone 2 — Financial Ledger (Completed):** Append-only SQLAlchemy ledger (`ledger_sales`, `ledger_events`, `ledger_evidence`, `ledger_approvals`, `ledger_event_evidence`), deterministic integer minor-unit 90/10 split calculator, seven-day UTC protected hold, DB-enforced idempotency, transactional rollback safety, and financial invariant test suite. See [DATABASE.md](docs/DATABASE.md) for architecture details.
+- **Milestone 3+ (Planned):** Deterministic policy engine, evidence & audit services, synthetic transaction simulator, multi-agent OpenRouter orchestration, FastAPI endpoints, and React/TypeScript/Vite frontend.
 
 ## Current Project Status
 
-**Milestone 1 — Project Foundation:** In progress / establishing initial repository structure, project governance rules, configuration templates, and baseline test harness. No ledger, agent, OpenRouter, simulator, authentication, or frontend logic is implemented yet.
+**Milestone 2 — Financial Ledger (Completed):** Core append-only ledger domain, SQLAlchemy persistence, strict Pydantic schemas, integer minor-unit calculations, fail-closed high-value threshold configuration, held-balance refund validation (post-payout clawbacks deferred to a later milestone), and automated invariant tests are implemented and verified. No AI agents, OpenRouter integration, HTTP endpoints, transaction simulator, authentication, or frontend code is implemented yet.
