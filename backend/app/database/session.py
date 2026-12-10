@@ -88,14 +88,197 @@ def _install_sqlite_append_only_triggers(engine: Engine) -> None:
             )
 
 
+def _install_sqlite_registry_triggers(engine: Engine) -> None:
+    """Install SQLite triggers protecting M4 capability contracts, associations, and executions."""
+    with engine.begin() as conn:
+        # 1. Capability versions are contract-immutable (only is_enabled & updated_at may change)
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_contract_update_capabilities
+                BEFORE UPDATE ON capabilities
+                WHEN NEW.capability_id != OLD.capability_id
+                    OR NEW.version != OLD.version
+                    OR NEW.name != OLD.name
+                    OR NEW.description != OLD.description
+                    OR NEW.input_schema_json != OLD.input_schema_json
+                    OR NEW.output_schema_json != OLD.output_schema_json
+                    OR NEW.execution_type != OLD.execution_type
+                    OR NEW.required_permissions_json != OLD.required_permissions_json
+                    OR NEW.timeout_seconds != OLD.timeout_seconds
+                    OR NEW.created_at != OLD.created_at
+                    OR NEW.metadata_json != OLD.metadata_json
+                BEGIN
+                    SELECT RAISE(ABORT, 'Capability contract fields are immutable after registration');
+                END;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_delete_capabilities
+                BEFORE DELETE ON capabilities
+                BEGIN
+                    SELECT RAISE(ABORT, 'Deleting registered capability versions is forbidden');
+                END;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_delete_agent_capabilities
+                BEFORE DELETE ON agent_capabilities
+                BEGIN
+                    SELECT RAISE(ABORT, 'Deleting agent_capabilities is forbidden; soft-disable instead');
+                END;
+                """
+            )
+        )
+
+        # 2. Execution records must start strictly in PENDING with all lifecycle/completion fields unset
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS enforce_insert_pending_capability_executions
+                BEFORE INSERT ON capability_executions
+                WHEN NEW.status != 'PENDING'
+                    OR NEW.started_at IS NOT NULL
+                    OR NEW.completed_at IS NOT NULL
+                    OR NEW.duration_ms IS NOT NULL
+                    OR NEW.output_payload_json IS NOT NULL
+                    OR NEW.error_code IS NOT NULL
+                    OR NEW.error_message IS NOT NULL
+                BEGIN
+                    SELECT RAISE(ABORT, 'capability_executions must insert in PENDING with completion fields unset');
+                END;
+                """
+            )
+        )
+
+        # 3. Execution deletions are always forbidden
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_delete_capability_executions
+                BEFORE DELETE ON capability_executions
+                BEGIN
+                    SELECT RAISE(ABORT, 'Deleting capability_executions records is forbidden');
+                END;
+                """
+            )
+        )
+
+        # 4. Terminal execution records are completely immutable
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_terminal_update_capability_executions
+                BEFORE UPDATE ON capability_executions
+                WHEN OLD.status IN ('SUCCEEDED', 'FAILED', 'TIMED_OUT', 'CANCELLED')
+                BEGIN
+                    SELECT RAISE(ABORT, 'Terminal capability_executions records are immutable');
+                END;
+                """
+            )
+        )
+
+        # 5. Snapshot fields are immutable from initial creation onward
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS prevent_snapshot_mutation_capability_executions
+                BEFORE UPDATE ON capability_executions
+                WHEN NEW.execution_id != OLD.execution_id
+                    OR NEW.agent_id != OLD.agent_id
+                    OR NEW.agent_version != OLD.agent_version
+                    OR NEW.capability_id != OLD.capability_id
+                    OR NEW.capability_version != OLD.capability_version
+                    OR NEW.handler_key != OLD.handler_key
+                    OR NEW.handler_version != OLD.handler_version
+                    OR NEW.input_payload_json != OLD.input_payload_json
+                    OR NEW.caller_principal_id != OLD.caller_principal_id
+                    OR NEW.caller_principal_type != OLD.caller_principal_type
+                    OR NEW.caller_issued_by != OLD.caller_issued_by
+                    OR NEW.granted_permissions_json != OLD.granted_permissions_json
+                    OR NEW.required_permissions_json != OLD.required_permissions_json
+                    OR NEW.correlation_id != OLD.correlation_id
+                    OR NEW.idempotency_key IS NOT OLD.idempotency_key
+                    OR NEW.request_fingerprint IS NOT OLD.request_fingerprint
+                    OR NEW.created_at != OLD.created_at
+                BEGIN
+                    SELECT RAISE(ABORT, 'Execution snapshot fields are immutable after creation');
+                END;
+                """
+            )
+        )
+
+        # 6. Transition-specific lifecycle & completion field enforcement
+        conn.execute(
+            text(
+                """
+                CREATE TRIGGER IF NOT EXISTS enforce_lifecycle_transition_capability_executions
+                BEFORE UPDATE ON capability_executions
+                WHEN NOT (
+                    (
+                        OLD.status = 'PENDING' AND NEW.status = 'RUNNING'
+                        AND NEW.started_at IS NOT NULL
+                        AND NEW.completed_at IS NULL
+                        AND NEW.duration_ms IS NULL
+                        AND NEW.output_payload_json IS NULL
+                        AND NEW.error_code IS NULL
+                        AND NEW.error_message IS NULL
+                    )
+                    OR (
+                        OLD.status = 'PENDING' AND NEW.status = 'CANCELLED'
+                        AND NEW.started_at IS NULL
+                        AND NEW.completed_at IS NOT NULL
+                        AND NEW.duration_ms IS NOT NULL
+                        AND NEW.duration_ms >= 0
+                        AND NEW.output_payload_json IS NULL
+                        AND NEW.error_code IS NOT NULL
+                        AND NEW.error_message IS NOT NULL
+                    )
+                    OR (
+                        OLD.status = 'RUNNING' AND NEW.status = 'SUCCEEDED'
+                        AND NEW.started_at IS OLD.started_at
+                        AND NEW.completed_at IS NOT NULL
+                        AND NEW.duration_ms IS NOT NULL
+                        AND NEW.duration_ms >= 0
+                        AND NEW.output_payload_json IS NOT NULL
+                        AND NEW.error_code IS NULL
+                        AND NEW.error_message IS NULL
+                    )
+                    OR (
+                        OLD.status = 'RUNNING' AND NEW.status IN ('FAILED', 'TIMED_OUT', 'CANCELLED')
+                        AND NEW.started_at IS OLD.started_at
+                        AND NEW.completed_at IS NOT NULL
+                        AND NEW.duration_ms IS NOT NULL
+                        AND NEW.duration_ms >= 0
+                        AND NEW.output_payload_json IS NULL
+                        AND NEW.error_code IS NOT NULL
+                        AND NEW.error_message IS NOT NULL
+                    )
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'Invalid capability_executions lifecycle transition or field set');
+                END;
+                """
+            )
+        )
+
+
 def init_db(engine: Engine) -> None:
     """Create database tables and append-only database triggers where supported."""
     import app.ledger.models  # noqa: F401 - register M2 ledger ORM models
     import app.simulator.models  # noqa: F401 - register M3 simulator ORM models
+    import app.registry.models  # noqa: F401 - register M4 registry ORM models
 
     Base.metadata.create_all(bind=engine)
     if engine.dialect.name == "sqlite":
         _install_sqlite_append_only_triggers(engine)
+        _install_sqlite_registry_triggers(engine)
 
 
 @contextmanager
