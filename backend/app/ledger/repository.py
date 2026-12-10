@@ -56,20 +56,39 @@ class LedgerRepository:
         stmt = select(LedgerEvent).where(LedgerEvent.idempotency_key == idempotency_key)
         return session.scalar(stmt)
 
-    def list_events_for_sale(self, session: Session, sale_id: str) -> list[LedgerEvent]:
+    def list_events_for_sale(
+        self, session: Session, sale_id: str, *, limit: int | None = None
+    ) -> list[LedgerEvent]:
         stmt = (
             select(LedgerEvent)
             .where(LedgerEvent.sale_id == sale_id)
             .order_by(LedgerEvent.created_at.asc(), LedgerEvent.event_id.asc())
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         return list(session.scalars(stmt).all())
 
     def list_evidence_for_sale(
-        self, session: Session, sale_id: str
+        self, session: Session, sale_id: str, *, limit: int | None = None
     ) -> list[LedgerEvidence]:
         stmt = (
             select(LedgerEvidence)
             .where(LedgerEvidence.sale_id == sale_id)
             .order_by(LedgerEvidence.created_at.asc(), LedgerEvidence.evidence_id.asc())
+        )
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return list(session.scalars(stmt).all())
+
+    def list_approvals_for_sale(
+        self, session: Session, sale_id: str, *, limit: int = 100
+    ) -> list[ApprovalRecord]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 1000:
+            raise ValueError("Bounded approval query limit must be an integer between 1 and 1000.")
+        stmt = (
+            select(ApprovalRecord)
+            .where(ApprovalRecord.sale_id == sale_id)
+            .order_by(ApprovalRecord.created_at.asc(), ApprovalRecord.approval_id.asc())
+            .limit(limit)
         )
         return list(session.scalars(stmt).all())

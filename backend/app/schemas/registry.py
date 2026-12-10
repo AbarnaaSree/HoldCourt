@@ -62,6 +62,7 @@ class Permission(str, Enum):
     ANALYZE_REFUNDS = "ANALYZE_REFUNDS"
     PROPOSE_DECISION = "PROPOSE_DECISION"
     REQUEST_LEDGER_ACTION = "REQUEST_LEDGER_ACTION"
+    ANALYZE_RISK = "ANALYZE_RISK"
 
 
 def parse_semver(version: str) -> tuple[int, int, int]:

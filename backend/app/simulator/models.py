@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -118,6 +119,22 @@ class SimProduct(Base):
             ["sim_creators.run_id", "sim_creators.creator_id"],
             name="fk_sim_products_run_creator",
         ),
+        Index(
+            "ix_sim_products_run_curr_cat_created",
+            "run_id",
+            "currency",
+            "category",
+            "created_at",
+            "product_id",
+        ),
+        Index(
+            "ix_sim_products_run_curr_status_created",
+            "run_id",
+            "currency",
+            "status",
+            "created_at",
+            "product_id",
+        ),
     )
 
     product_id: Mapped[str] = mapped_column(String(96), primary_key=True)
@@ -210,6 +227,20 @@ class SimTransaction(Base):
             ],
             name="fk_sim_transactions_run_product_owner_price_currency",
         ),
+        Index(
+            "ix_sim_transactions_run_buyer_occurred",
+            "run_id",
+            "buyer_id",
+            "occurred_at",
+            "transaction_id",
+        ),
+        Index(
+            "ix_sim_transactions_run_creator_occurred",
+            "run_id",
+            "creator_id",
+            "occurred_at",
+            "transaction_id",
+        ),
     )
 
     transaction_id: Mapped[str] = mapped_column(String(96), primary_key=True)
@@ -253,6 +284,24 @@ class SimDeliveryEvent(Base):
             ["sim_transactions.run_id", "sim_transactions.transaction_id"],
             name="fk_sim_delivery_run_transaction",
         ),
+        Index(
+            "ix_sim_delivery_run_txn_occurred",
+            "run_id",
+            "transaction_id",
+            "occurred_at",
+        ),
+        Index(
+            "ix_sim_delivery_run_device_occurred",
+            "run_id",
+            "device_id",
+            "occurred_at",
+        ),
+        Index(
+            "ix_sim_delivery_run_ip_occurred",
+            "run_id",
+            "synthetic_ip",
+            "occurred_at",
+        ),
     )
 
     delivery_event_id: Mapped[str] = mapped_column(String(96), primary_key=True)
@@ -291,6 +340,12 @@ class SimRefundRecord(Base):
             ["run_id", "scenario_id"],
             ["sim_scenarios.run_id", "sim_scenarios.scenario_id"],
             name="fk_sim_refund_run_scenario",
+        ),
+        Index(
+            "ix_sim_refund_run_txn_occurred",
+            "run_id",
+            "transaction_id",
+            "occurred_at",
         ),
     )
 
